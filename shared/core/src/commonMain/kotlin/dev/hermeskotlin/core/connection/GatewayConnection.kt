@@ -88,6 +88,9 @@ class GatewayConnection(
         (state as? ConnectionState.Connected)?.client?.serverRequests ?: emptyFlow()
     }
 
+    /** Optional desktop window handler; null results leave the request for other clients. */
+    val browserRequests = MutableStateFlow<(suspend (JsonRpcClient, ServerRequest) -> JsonObject?)?>(null)
+
     private var job: Job? = null
     private var url: GatewayUrl? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -217,7 +220,9 @@ class GatewayConnection(
      * dies. Never returns normally.
      */
     private suspend fun runSession(gateway: GatewayUrl, transport: RpcTransport, onConnected: () -> Unit): Nothing = coroutineScope {
-        val client = JsonRpcClient(transport, answers = InputRequest.METHODS::contains)
+        val client = JsonRpcClient(transport, answers = InputRequest.METHODS::contains).apply {
+            windowRequest = { origin, request -> browserRequests.value?.invoke(origin, request) }
+        }
         // Followed for the socket's whole life, the wait for gateway.ready included: a change made then isn't lost.
         launch { idle.collect { client.setIdle(it) } }
         val pump = async { client.run() }

@@ -340,6 +340,8 @@ class JsonRpcClient(
         put("result", result)
     })
 
+    internal var windowRequest: (suspend (JsonRpcClient, ServerRequest) -> JsonObject?)? = null
+
     suspend fun close() = transport.close()
 
     private suspend fun handleLine(line: String, scope: CoroutineScope) {
@@ -349,7 +351,7 @@ class JsonRpcClient(
 
         when {
             method == "event" -> handleEvent(frame["params"] as? JsonObject ?: return, scope)
-            method != null && id != null -> handleServerRequest(id, method, frame["params"])
+            method != null && id != null -> handleServerRequest(id, method, frame["params"], scope)
             id != null -> {
                 val error = frame["error"] as? JsonObject
                 val result = frame["result"] ?: JsonNull
@@ -403,7 +405,17 @@ class JsonRpcClient(
         _events.emit(event)
     }
 
-    private suspend fun handleServerRequest(id: String, method: String, params: JsonElement?) {
+    private suspend fun handleServerRequest(id: String, method: String, params: JsonElement?, scope: CoroutineScope) {
+        val extension = windowRequest
+        if (extension != null && method in WINDOW_PREVIEW_METHODS) {
+            val request = ServerRequest(id, method, params as? JsonObject ?: JsonObject(emptyMap()))
+            scope.launch {
+                val result = extension(this@JsonRpcClient, request)
+                if (result != null) respond(id, result)
+                else if (declinesNotShown) respondError(id, SESSION_NOT_SHOWN, "No shared browser shows this chat.")
+            }
+            return
+        }
         // Any error settles a request for every client, and Desktop may show what this app can't (its window
         // bridges, guided tours), so the rest gets the decline the gateway only counts (settling once every
         // client declined). A gateway that doesn't count declines would take it as the answer and cut Desktop
@@ -493,6 +505,7 @@ class JsonRpcClient(
 
         /** tui_gateway/server_requests.py `NOT_SHOWN_CODE`: nothing in this client shows the request. */
         const val SESSION_NOT_SHOWN = 4404
+        private val WINDOW_PREVIEW_METHODS = setOf("preview.read", "preview.act")
 
         /** This client's own code, never the gateway's: the request was too large and didn't go out. */
         const val MESSAGE_TOO_LARGE = -1

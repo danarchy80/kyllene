@@ -408,6 +408,29 @@ class JsonRpcClientTest {
     }
 
     @Test
+    fun previewWindowAnswersWithTheOriginalIdAndLeavesOtherRequestsAlone() = runTest {
+        val transport = FakeTransport()
+        val client = JsonRpcClient(transport, answers = { false })
+        client.windowRequest = { origin, request ->
+            assertTrue(origin === client)
+            if (request.sessionId == "shared") {
+                kotlinx.serialization.json.buildJsonObject { put("value", kotlinx.serialization.json.JsonPrimitive("fixture reply")) }
+            } else null
+        }
+        val pump = launch { runCatching { client.run() } }
+        transport.push("""{"jsonrpc":"2.0","id":"read-1","method":"preview.read","params":{"session_id":"shared"}}""")
+        val read = transport.awaitSent { it["id"]?.jsonPrimitive?.str() == "read-1" }
+        assertEquals("fixture reply", read["result"]?.jsonObject?.get("value")?.jsonPrimitive?.str())
+        transport.push("""{"jsonrpc":"2.0","id":"read-2","method":"preview.act","params":{"session_id":"other"}}""")
+        val ping = async { client.request("gateway.ping") }
+        val id = transport.awaitSent { it["method"]?.jsonPrimitive?.str() == "gateway.ping" }["id"]!!.jsonPrimitive.str()
+        transport.push("""{"jsonrpc":"2.0","id":"$id","result":{}}""")
+        ping.await()
+        assertTrue(transport.sent.value.none { it["id"]?.jsonPrimitive?.str() == "read-2" })
+        pump.cancel()
+    }
+
+    @Test
     fun eventsAreParsed() = runTest {
         val transport = FakeTransport()
         val client = JsonRpcClient(transport)

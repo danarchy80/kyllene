@@ -66,9 +66,10 @@ import org.koin.core.qualifier.named
  * replies and questions notify as the main chat's do.
  */
 @Composable
-fun ChatWindow(
+internal fun ChatWindow(
     /** The chat the window shows; it moves to another one through [onShown]. */
     shown: ChatTarget,
+    sharedBrowser: SharedBrowserBridge,
     onShown: (ChatTarget) -> Unit,
     koin: Koin,
     icon: Painter,
@@ -145,6 +146,7 @@ fun ChatWindow(
             LocalShortcuts provides shortcuts,
             LocalFocusHeld provides focusHeld,
             LocalDesktopBack provides back,
+            dev.hermeskotlin.ui.chat.LocalChatWindowHeader provides sharedBrowser.header,
             LocalClipboard provides rememberPatientClipboard(),
         ) {
             val settingsStore = remember { koin.get<SettingsStore>() }

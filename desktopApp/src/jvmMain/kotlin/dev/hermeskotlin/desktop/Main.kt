@@ -257,6 +257,8 @@ fun main(args: Array<String>) {
         LaunchedEffect(Unit) { koin.get<PushApi>().registrations.collectLatest { linuxNotices?.reconcile() } }
 
         val connection = remember { koin.get<GatewayConnection>() }
+        val sharedBrowser = remember(connection) { SharedBrowserBridge(connection) }
+        SharedBrowserLifecycle(sharedBrowser, connection)
         val pushInbox = remember { linuxPushInbox(koin.get<PushKeys>()) }
         LaunchedEffect(pushInbox) {
             val inbox = pushInbox ?: return@LaunchedEffect
@@ -525,6 +527,7 @@ fun main(args: Array<String>) {
                 LocalDesktopBack provides back,
                 LocalClipboard provides rememberPatientClipboard(),
                 LocalFocusHeld provides focusHeld,
+                dev.hermeskotlin.ui.chat.LocalChatWindowHeader provides sharedBrowser.header,
             ) {
                 // Under the app's handlers, so a page open over the chat sees Ctrl+W first.
                 ShortcutHandler { shortcut ->
@@ -563,6 +566,7 @@ fun main(args: Array<String>) {
             key(popped.key) {
                 ChatWindow(
                     shown = popped.target,
+                    sharedBrowser = sharedBrowser,
                     onShown = { next ->
                         val at = chatWindows.indexOfFirst { it.key == popped.key }
                         // A chat already in a window of its own comes forward there rather than open twice.

@@ -11,6 +11,7 @@ plugins {
 // is 0.1.0; -PappVersion sets it. A release also sets -PreleasesRepo=owner/name, where the app looks for updates.
 val appVersion = (findProperty("appVersion") as String?)?.removePrefix("v") ?: "0.1.0"
 val releasesRepo = (findProperty("releasesRepo") as String?).orEmpty()
+val browserResources = providers.gradleProperty("sharedBrowserResources").orNull
 
 kotlin {
     jvm()
@@ -60,6 +61,7 @@ compose.desktop {
         // runtime, which Gradle often runs on, has neither. `run` uses it too.
         providers.environmentVariable("HERALD_PACKAGING_JDK").orNull?.let { javaHome = it }
         jvmArgs += "-Dherald.version=$appVersion"
+        if (browserResources != null) jvmArgs += "-Dkyllene.prototype=true"
         if (releasesRepo.isNotEmpty()) jvmArgs += "-Dherald.releasesRepo=$releasesRepo"
         // Herald sits in the tray for hours: G1 hands an idle heap back to the system each minute (JEP 346),
         // and the many equal strings of chat JSON share their bytes.
@@ -82,8 +84,9 @@ compose.desktop {
         }
 
         nativeDistributions {
+            browserResources?.let { appResourcesRootDir.set(file(it)) }
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
-            packageName = "Kyllene"
+            packageName = if (browserResources == null) "Kyllene" else "Kyllene Browser Prototype"
             packageVersion = appVersion
             description = "Kyllene for Hermes Agent"
             vendor = "Kyllene"
@@ -96,7 +99,8 @@ compose.desktop {
             windows {
                 menuGroup = "Kyllene"
                 // Keeps upgrades in place: one Kyllene in Programs and Features, whatever the version.
-                upgradeUuid = "5b0f3c8e-6f2a-4d0e-9a41-3c7d2e8b9f10"
+                upgradeUuid = if (browserResources == null) "5b0f3c8e-6f2a-4d0e-9a41-3c7d2e8b9f10"
+                    else "f63f9d29-fa71-4851-9a15-6c612810e167"
                 iconFile.set(project.file("icons/herald.ico"))
                 // Herald keeps its data in the user's profile, so it installs there too, with no admin prompt.
                 perUserInstall = true

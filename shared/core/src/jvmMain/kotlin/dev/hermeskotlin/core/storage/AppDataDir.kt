@@ -7,7 +7,7 @@ val appDataDir: File by lazy {
     val os = System.getProperty("os.name").orEmpty().lowercase()
     val home = System.getProperty("user.home")
     val dir = when {
-        os.startsWith("windows") -> File(System.getenv("APPDATA") ?: "$home\\AppData\\Roaming", "Herald")
+        os.startsWith("windows") -> File(System.getenv("APPDATA") ?: "$home\\AppData\\Roaming", if (java.lang.Boolean.getBoolean("kyllene.prototype")) "KylleneBrowserPrototype" else "Herald")
         os.startsWith("mac") -> File(home, "Library/Application Support/Herald")
         else -> File(System.getenv("XDG_DATA_HOME") ?: "$home/.local/share", "herald")
     }

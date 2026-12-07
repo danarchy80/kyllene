@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kyllene Shared Browser</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'none'">
+<style>
+  html { color-scheme: light dark; font: 14px system-ui; } body { margin:0; padding: 9px 12px; } form { display:flex; gap:8px; }
+  input,button { font:inherit; padding:5px 8px; } input { flex:1; min-width:0; } p { margin:6px 0; }
+</style></head><body>
+<form><input aria-label="Website address" placeholder="https://example.com" autocomplete="off" spellcheck="false"><button>Go</button><button type="button" id="stop">Stop sharing</button></form>
+<p id="status" role="status">Sharing with this Kyllene chat. Use a test site; do not sign in.</p>
+<script src="chrome.js"></script></body></html>

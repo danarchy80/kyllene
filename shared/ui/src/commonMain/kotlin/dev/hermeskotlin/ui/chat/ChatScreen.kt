@@ -695,6 +695,9 @@ fun ChatScreen(
         // Already on an untouched new chat: nothing to start over from.
         onNewChat = onNewChat.takeIf { target.storedSessionId != null || state.messages.isNotEmpty() },
         onOpenMenu = onOpenMenu,
+        extraHeader = LocalChatWindowHeader.current?.takeIf { ownsTranscript && screenShown && connected }?.let { header ->
+            { header(target, state) }
+        },
         onOpenModels = { modelsOpen = true },
         // A desktop has no camera, and its file dialog picks photos as well: + goes straight to it.
         onAttach = { if (isDesktop) attachmentPicker.pickFiles() else attachOpen = true },
@@ -867,6 +870,7 @@ internal fun ChatView(
     onOpenSidebar: () -> Unit,
     onNewChat: (() -> Unit)?,
     onOpenMenu: ((Rect?) -> Unit)?,
+    extraHeader: (@Composable () -> Unit)? = null,
     onOpenModels: () -> Unit,
     onAttach: () -> Unit,
     onDictate: () -> Unit,
@@ -973,6 +977,7 @@ internal fun ChatView(
                 sessionsBadge = sessionsBadge,
                 onNextChat = onNextChat,
             )
+            extraHeader?.invoke()
             // The composer floats over the conversation, which scrolls on beneath it; its height pads the list.
             var dockHeight by remember { mutableIntStateOf(0) }
             val dockInset = with(LocalDensity.current) { dockHeight.toDp() }
