@@ -10,9 +10,12 @@ const exit = once(child, 'exit')
 const timer = setTimeout(() => { child.kill(); console.error('Shared Browser smoke timed out'); process.exitCode = 1 }, 30_000)
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
 const read = async () => {
-  const line = await lines.next()
-  assert(!line.done, 'Sidecar exited before replying')
-  return JSON.parse(line.value)
+  for (;;) {
+    const line = await lines.next()
+    assert(!line.done, 'Sidecar exited before replying')
+    // Windows Electron can emit a blank line on startup before the first protocol frame.
+    if (line.value.trim()) return JSON.parse(line.value)
+  }
 }
 const send = msg => child.stdin.write(JSON.stringify(msg) + '\n')
 try {

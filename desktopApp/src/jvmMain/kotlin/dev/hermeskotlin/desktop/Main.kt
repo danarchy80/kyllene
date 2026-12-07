@@ -177,7 +177,10 @@ fun main(args: Array<String>) {
     val saved = WindowMemory.read(koin.get())
     // The same mark as docs/logo.svg, for the title bar, the taskbar and the tray.
     val icon = Thread.currentThread().contextClassLoader.getResourceAsStream("herald.svg")!!.use { loadSvgPainter(it, Density(1f)) }
-    WindowsToasts.register(icon.toAwtImage(Density(1f), LayoutDirection.Ltr, Size(256f, 256f)), appDataDir)
+    // The test install must not replace the normal app’s Windows protocol and notification registration.
+    if (!java.lang.Boolean.getBoolean("kyllene.prototype")) {
+        WindowsToasts.register(icon.toAwtImage(Density(1f), LayoutDirection.Ltr, Size(256f, 256f)), appDataDir)
+    }
     // Pages met for the first time open as quickly as they do the second time.
     Warmup.start()
     // And launches after this one open sooner.
