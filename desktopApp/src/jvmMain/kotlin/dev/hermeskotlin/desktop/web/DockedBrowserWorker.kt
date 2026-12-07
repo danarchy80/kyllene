@@ -122,6 +122,7 @@ private class WorkerPage(app: CefApp, private val fixture: URI?) {
     @Volatile private var startUrl = ""
     private val revision = AtomicLong()
     private var serial = 0
+    private var lastResizeRetry = 0L
     private val browser: CefBrowser
     init {
         val requestHandler = object : CefRequestHandlerAdapter() {
@@ -149,6 +150,11 @@ private class WorkerPage(app: CefApp, private val fixture: URI?) {
         // Different process and a temporary profile; no global cookie store from Kyllene is involved.
         val render = object : CefRenderHandlerAdapter() {
             override fun getViewRect(browser: CefBrowser): Rectangle = dimensions
+            override fun getScreenInfo(browser: CefBrowser, info: CefScreenInfo): Boolean {
+                val rect = dimensions
+                info.Set(1.0, 32, 8, false, rect, rect)
+                return true
+            }
             override fun onPaint(browser: CefBrowser, popup: Boolean, dirtyRects: Array<Rectangle>, buffer: ByteBuffer, width: Int, height: Int) {
                 if (popup || width !in 1..BROWSER_MAX_EDGE || height !in 1..BROWSER_MAX_EDGE) return
                 pixels = WorkerFrame(++serial, width, height, ByteArray(width * height * 4).also { buffer.duplicate().rewind().get(it) })
@@ -158,7 +164,18 @@ private class WorkerPage(app: CefApp, private val fixture: URI?) {
         browser.createImmediately()
         browser.setWindowlessFrameRate(24)
     }
-    fun after(id: Int) = pixels?.takeIf { it.id != id }
+    fun after(id: Int): WorkerFrame? {
+        val latest = pixels
+        val size = dimensions
+        // A resize concurrent with an earlier paint can leave CEF on the old surface until the next invalidate.
+        val now = System.nanoTime()
+        if ((latest == null || latest.width != size.width || latest.height != size.height) && now - lastResizeRetry >= 250_000_000L) {
+            lastResizeRetry = now
+            browser.wasResized(size.width, size.height)
+            browser.invalidate()
+        }
+        return latest?.takeIf { it.id != id }
+    }
     fun call(j: JsonObject): JsonObject = when (j.word("op")) {
         "resize" -> ok {
             val w = (j.number("w") ?: 640).coerceIn(1, BROWSER_MAX_EDGE)

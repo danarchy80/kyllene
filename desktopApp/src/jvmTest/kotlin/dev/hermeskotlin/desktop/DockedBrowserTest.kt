@@ -3,6 +3,7 @@ package dev.hermeskotlin.desktop
 import com.sun.net.httpserver.HttpServer
 import dev.hermeskotlin.desktop.web.BrowserWorkerPipe
 import dev.hermeskotlin.desktop.web.browserAddress
+import dev.hermeskotlin.desktop.web.browserJavaArgument
 import dev.hermeskotlin.desktop.web.number
 import dev.hermeskotlin.desktop.web.word
 import java.net.InetSocketAddress
@@ -22,6 +23,11 @@ class DockedBrowserTest {
         assertFalse(grant.allows(Any(), "runtime-id"))
         assertFalse(grant.allows(owner, "other-id"))
         assertFalse(grant.allows(owner, null))
+    }
+
+    @Test fun escapesWindowsClasspathForJavaArgumentFiles() {
+        val path = """C:\Program Files\Kyllene\app.jar;D:\App\other.jar"""
+        assertEquals("\"C:\\\\Program Files\\\\Kyllene\\\\app.jar;D:\\\\App\\\\other.jar\"", browserJavaArgument(path))
     }
 
     @Test fun preventsLocalAndNonHttpAddresses() {

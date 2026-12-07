@@ -21,6 +21,9 @@ import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
 
+/** Java's launcher expands backslashes inside quoted @argfile tokens, including Windows paths. */
+internal fun browserJavaArgument(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 internal data class BrowserPixels(val id: Int, val width: Int, val height: Int, val image: ImageBitmap)
 internal class BrowserWorkerPipe private constructor(private val process: Process) : AutoCloseable {
     private val input = DataInputStream(process.inputStream.buffered(64 * 1024))
@@ -69,9 +72,12 @@ internal class BrowserWorkerPipe private constructor(private val process: Proces
                         generateSequence(DockedBrowserWorker::class.java.classLoader) { it.parent }.forEach { loader ->
                             (loader as? URLClassLoader)?.urLs?.filter { it.protocol == "file" }?.forEach { paths.add(File(it.toURI()).path) }
                         }
-                        val args = listOf(java.absolutePath, "-Xmx192m", "--add-modules=jcef", "--enable-native-access=jcef", "-cp",
+                        // Passing the entire Gradle/installed class path to CreateProcess can exceed Windows' limit.
+                        val args = listOf("-Xmx192m", "--add-modules=jcef", "--enable-native-access=jcef", "-cp",
                             paths.joinToString(File.pathSeparator), DockedBrowserWorker::class.java.name, profile.absolutePath) + listOfNotNull(fixture)
-                        ProcessBuilder(args).apply {
+                        val launch = profile.resolve("java-arguments.txt")
+                        launch.writeText(args.joinToString("\n", postfix = "\n", transform = ::browserJavaArgument), Charsets.UTF_8)
+                        ProcessBuilder(java.absolutePath, "@${launch.absolutePath}").apply {
                             val allowed = setOf("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "HOME")
                             environment().keys.removeIf { it.uppercase() !in allowed }
                             redirectError(if (fixture == null) ProcessBuilder.Redirect.DISCARD else ProcessBuilder.Redirect.INHERIT)
