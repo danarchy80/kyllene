@@ -21,14 +21,14 @@ jobs:
           java-package: jdk+jcef
       - name: Verify the production Chromium worker against an isolated fixture
         shell: bash
-        run: ./gradlew :desktopApp:jvmTest --tests '*DockedBrowserTest' -PdockedBrowserSmoke=true --console=plain
+        run: ./gradlew :desktopApp:jvmTest --tests '*DockedBrowserTest' :shared:ui:jvmTest --tests '*SharedBrowserPaneTest' -PdockedBrowserSmoke=true --console=plain
       - name: Verify the existing gateway RPC contract and build the prototype MSI
         shell: bash
         env:
           HERALD_PACKAGING_JDK: ${{ env.JAVA_HOME }}
         run: |
           if [[ -n "${WIX:-}" ]]; then export PATH="$(cygpath -u "$WIX")/bin:$PATH"; fi
-          ./gradlew :shared:core:jvmTest --tests '*JsonRpcClientTest' :desktopApp:packageReleaseMsi -PsharedBrowserPrototype=true -PappVersion=0.2.0 --console=plain
+          ./gradlew :shared:core:jvmTest --tests '*JsonRpcClientTest' :desktopApp:packageReleaseMsi -PsharedBrowserPrototype=true -PappVersion=0.2.1 --console=plain
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Kyllene-Docked-Browser-Prototype-win-x64

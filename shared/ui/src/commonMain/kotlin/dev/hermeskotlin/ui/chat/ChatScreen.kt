@@ -946,26 +946,45 @@ internal fun ChatView(
             if (state.historyLoaded && state.messages.none { it.key == key }) actions.stopReading()
         }
         // The file/browser rail is one surface; the browser divider adjusts its width.
-        var requestedRailWidth by remember { mutableStateOf(RAIL_WIDTH) }
-        val maxRailWidth = (maxWidth - 340.dp).coerceAtLeast(260.dp)
-        val railWidth = if (resizableRail) requestedRailWidth.coerceIn(260.dp, maxRailWidth) else RAIL_WIDTH
+        var requestedRailWidth by remember { mutableStateOf<Dp?>(null) }
+        val totalWidth = maxWidth
+        val railWidth = if (resizableRail) sharedBrowserPaneWidth(totalWidth, requestedRailWidth) else RAIL_WIDTH
+        val currentRailWidth by rememberUpdatedState(railWidth)
+        // The shell's caption controls are measured at native scale, even when the chat is zoomed.
+        val browserCaption = if (resizableRail) windowControlsHeight() else 0.dp
         if (rail != null) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
                     .width(railWidth)
                     .fillMaxHeight()
+                    .padding(top = browserCaption)
                     .background(Theme[colors][background])
                     .border(1.dp, Theme[colors][stroke]),
             ) {
-                rail()
-                if (resizableRail) Box(Modifier.align(Alignment.CenterStart).width(8.dp).fillMaxHeight()
-                    .pointerInput(maxRailWidth) {
-                        detectHorizontalDragGestures { change, delta ->
-                            change.consume()
-                            requestedRailWidth = (requestedRailWidth - delta.toDp()).coerceIn(260.dp, maxRailWidth)
-                        }
-                    })
+                if (!resizableRail) rail() else {
+                    Box(Modifier.fillMaxSize().padding(start = 12.dp)) { rail() }
+                    Box(
+                        Modifier.align(Alignment.CenterStart).width(12.dp).fillMaxHeight()
+                            .background(Theme[colors][background])
+                            .pointerHoverIcon(PointerIcon.Hand)
+                            .semantics { contentDescription = "Resize shared browser" }
+                            .pointerInput(totalWidth) {
+                                var dragWidth = 0.dp
+                                detectHorizontalDragGestures(
+                                    onDragStart = { dragWidth = currentRailWidth },
+                                    onHorizontalDrag = { change, delta ->
+                                        change.consume()
+                                        dragWidth = sharedBrowserPaneWidth(totalWidth, dragWidth - delta.toDp())
+                                        requestedRailWidth = dragWidth
+                                    },
+                                )
+                            },
+                    ) {
+                        Box(Modifier.align(Alignment.Center).width(3.dp).height(44.dp)
+                            .background(Theme[colors][textTertiary], RoundedCornerShape(2.dp)))
+                    }
+                }
             }
         }
         Column(

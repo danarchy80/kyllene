@@ -35,6 +35,7 @@ import dev.hermeskotlin.designsystem.components.Button
 import dev.hermeskotlin.designsystem.components.ButtonVariant
 import dev.hermeskotlin.ui.chat.ChatBrowserPresentation
 import dev.hermeskotlin.ui.chat.ChatTarget
+import dev.hermeskotlin.ui.chat.SharedBrowserDockMinimum
 import java.awt.event.KeyEvent as AwtKey
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -96,7 +97,7 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
         val socket = connected?.takeIf { it.gateway.value == gateway }?.client
         DisposableEffect(owner) { onDispose { if (current?.owner === owner) stop() } }
         val browser = current?.takeIf { it.owner === owner }
-        val wide = width >= 680.dp
+        val wide = width >= SharedBrowserDockMinimum
         SideEffect {
             if (browser != null) {
                 if (browser.runtime != state.runtimeSessionId && browser.shareOn) browser.revoke()
@@ -111,6 +112,7 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
             Window(onCloseRequest = { if (current === browser) stop() }, title = "Kyllene Shared Browser",
                 state = rememberWindowState(width = 880.dp, height = 710.dp)) {
                 val awtWindow = window
+                LaunchedEffect(awtWindow) { awtWindow.minimumSize = java.awt.Dimension(500, 420) }
                 LaunchedEffect(browser.raise) {
                     if (browser.raise > 0) { awtWindow.toFront(); awtWindow.requestFocus() }
                 }
