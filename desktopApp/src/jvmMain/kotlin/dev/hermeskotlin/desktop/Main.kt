@@ -523,6 +523,7 @@ fun main(args: Array<String>) {
                 }
                 if (focused.value && connection.state.value is ConnectionState.Reconnecting) connection.retry()
             }
+            SharedBrowserWindowVisibility(window, sharedBrowser)
             val titleBar = DesktopTitleBar.rememberFor(window)
             val focusHeld = remember { mutableStateOf(false) }
             CompositionLocalProvider(
@@ -530,7 +531,7 @@ fun main(args: Array<String>) {
                 LocalDesktopBack provides back,
                 LocalClipboard provides rememberPatientClipboard(),
                 LocalFocusHeld provides focusHeld,
-                dev.hermeskotlin.ui.chat.LocalChatWindowHeader provides sharedBrowser.header,
+                dev.hermeskotlin.ui.chat.LocalChatBrowser provides sharedBrowser.presenter,
             ) {
                 // Under the app's handlers, so a page open over the chat sees Ctrl+W first.
                 ShortcutHandler { shortcut ->

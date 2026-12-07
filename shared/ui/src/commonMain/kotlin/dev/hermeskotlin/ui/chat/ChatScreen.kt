@@ -148,6 +148,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import dev.hermeskotlin.designsystem.components.ScrollbarBox
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
@@ -500,6 +501,7 @@ fun ChatScreen(
     val processesShown = processesOpen && ownsTranscript
     val dialogOpen = modelsOpen || attachOpen || petsOpen || journeyOpen || usageOpen || processesShown ||
         checkpointsOpen || controlOpen || viewing != null || (previewing != null && !docked)
+    val sharedBrowser = if (ownsTranscript && screenShown) LocalChatBrowser.current?.invoke(target, state, paneWidth, !dialogOpen) else null
     // Esc in the rail is the viewer's own: back a file, then closed.
     ShortcutHandler(enabled = keysEnabled && docked) { shortcut ->
         (shortcut == Shortcut.ToggleRail).also { if (it) railShown = !railShown }
@@ -695,9 +697,8 @@ fun ChatScreen(
         // Already on an untouched new chat: nothing to start over from.
         onNewChat = onNewChat.takeIf { target.storedSessionId != null || state.messages.isNotEmpty() },
         onOpenMenu = onOpenMenu,
-        extraHeader = LocalChatWindowHeader.current?.takeIf { ownsTranscript && screenShown && connected }?.let { header ->
-            { header(target, state) }
-        },
+        onOpenBrowser = sharedBrowser?.open,
+        resizableRail = sharedBrowser?.panel != null,
         onOpenModels = { modelsOpen = true },
         // A desktop has no camera, and its file dialog picks photos as well: + goes straight to it.
         onAttach = { if (isDesktop) attachmentPicker.pickFiles() else attachOpen = true },
@@ -724,7 +725,7 @@ fun ChatScreen(
         keysEnabled = keysEnabled && !dialogOpen,
         attachmentPicker = attachmentPicker.takeIf { isDesktop },
         imagePaste = imagePaste,
-        rail = railFile?.let { file ->
+        rail = sharedBrowser?.panel ?: railFile?.let { file ->
             {
                 FileViewer(file, onDismiss = { previewing = null }, load = { viewModel.previewFile(it, target) },
                     download = { viewModel.downloadFile(it, target) }, docked = true)
@@ -870,7 +871,8 @@ internal fun ChatView(
     onOpenSidebar: () -> Unit,
     onNewChat: (() -> Unit)?,
     onOpenMenu: ((Rect?) -> Unit)?,
-    extraHeader: (@Composable () -> Unit)? = null,
+    onOpenBrowser: (() -> Unit)? = null,
+    resizableRail: Boolean = false,
     onOpenModels: () -> Unit,
     onAttach: () -> Unit,
     onDictate: () -> Unit,
@@ -911,7 +913,7 @@ internal fun ChatView(
     var dropping by remember { mutableStateOf(false) }
     // A chat that stops taking files mid-drag takes its drop target away, which then says nothing more.
     LaunchedEffect(canAttach) { if (!canAttach) dropping = false }
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Theme[colors][background])
@@ -943,20 +945,32 @@ internal fun ChatView(
             val key = readAloud.key ?: return@LaunchedEffect
             if (state.historyLoaded && state.messages.none { it.key == key }) actions.stopReading()
         }
-        // The rail takes the right of the screen; the conversation centres in what's left.
+        // The file/browser rail is one surface; the browser divider adjusts its width.
+        var requestedRailWidth by remember { mutableStateOf(RAIL_WIDTH) }
+        val maxRailWidth = (maxWidth - 340.dp).coerceAtLeast(260.dp)
+        val railWidth = if (resizableRail) requestedRailWidth.coerceIn(260.dp, maxRailWidth) else RAIL_WIDTH
         if (rail != null) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .width(RAIL_WIDTH)
+                    .width(railWidth)
                     .fillMaxHeight()
                     .background(Theme[colors][background])
                     .border(1.dp, Theme[colors][stroke]),
-            ) { rail() }
+            ) {
+                rail()
+                if (resizableRail) Box(Modifier.align(Alignment.CenterStart).width(8.dp).fillMaxHeight()
+                    .pointerInput(maxRailWidth) {
+                        detectHorizontalDragGestures { change, delta ->
+                            change.consume()
+                            requestedRailWidth = (requestedRailWidth - delta.toDp()).coerceIn(260.dp, maxRailWidth)
+                        }
+                    })
+            }
         }
         Column(
             Modifier
-                .padding(end = if (rail != null) RAIL_WIDTH else 0.dp)
+                .padding(end = if (rail != null) railWidth else 0.dp)
                 // A desktop window's chat takes its whole width, so the bar's buttons sit at its edges and the
                 // scrollbar and the wheel work at the window's side; the reading column inside keeps to READING_WIDTH.
                 .then(if (isDesktop) Modifier else Modifier.widthIn(max = READING_WIDTH))
@@ -977,7 +991,6 @@ internal fun ChatView(
                 sessionsBadge = sessionsBadge,
                 onNextChat = onNextChat,
             )
-            extraHeader?.invoke()
             // The composer floats over the conversation, which scrolls on beneath it; its height pads the list.
             var dockHeight by remember { mutableIntStateOf(0) }
             val dockInset = with(LocalDensity.current) { dockHeight.toDp() }
@@ -1348,6 +1361,7 @@ internal fun ChatView(
                         onOpenModels = onOpenModels,
                         onAttach = onAttach,
                         onDictate = onDictate,
+                        onOpenBrowser = onOpenBrowser,
                         onVoiceChat = onVoiceChat,
                         onOpenControl = onOpenControl,
                         voiceFull = voiceFull,
@@ -1485,6 +1499,7 @@ private fun ColumnScope.Dock(
     onOpenModels: () -> Unit,
     onAttach: () -> Unit,
     onDictate: () -> Unit,
+    onOpenBrowser: (() -> Unit)? = null,
     onVoiceChat: () -> Unit,
     /** Opens the goal and loops sheet from the strip above the composer. */
     onOpenControl: () -> Unit,
@@ -1663,6 +1678,7 @@ private fun ColumnScope.Dock(
                 onOpenModels = onOpenModels,
                 onAttach = onAttach,
                 onDictate = onDictate,
+                onOpenBrowser = onOpenBrowser,
                 onVoiceChat = onVoiceChat,
                 imagePaste = imagePaste,
                 onKey = { event ->
@@ -4284,6 +4300,7 @@ private fun Composer(
     onOpenModels: () -> Unit,
     onAttach: () -> Unit,
     onDictate: () -> Unit,
+    onOpenBrowser: (() -> Unit)? = null,
     onVoiceChat: () -> Unit,
     /** A prompt is being edited: it can't go out mid-turn, as the gateway won't cut the chat while a task runs. */
     editing: Boolean,
@@ -4400,6 +4417,7 @@ private fun Composer(
                         Box(Modifier.weight(1f).padding(start = 2.dp), contentAlignment = Alignment.CenterStart) {
                             ModelPill(state, picker, onClick = onOpenModels, compact = segments)
                         }
+                        onOpenBrowser?.let { Snug { ComposerButton(Lucide.Globe, "Shared browser", it, enabled = true) } }
                         if (showMic(dictation)) Snug { DictationButton(dictation, onClick = onDictate, enabled = connected) }
                         // Voice chat waits for the task to end, so while one runs its place goes to the ways to send.
                         if (hasSpeechPlayback && !state.running) Snug { VoiceChatButton(onClick = onVoiceChat, enabled = connected && !dictation.active) }
@@ -4444,6 +4462,7 @@ private fun Composer(
                     },
                     onAttach = onAttach,
                     onDictate = onDictate,
+                    onOpenBrowser = onOpenBrowser,
                     onVoiceChat = onVoiceChat,
                 )
             },
@@ -4521,6 +4540,7 @@ private fun FoldedComposer(
     onOpen: () -> Unit,
     onAttach: () -> Unit,
     onDictate: () -> Unit,
+    onOpenBrowser: (() -> Unit)? = null,
     onVoiceChat: () -> Unit,
 ) {
     Row(
@@ -4545,6 +4565,7 @@ private fun FoldedComposer(
             }
         }
         if (showMic(dictation)) Snug { DictationButton(dictation, onClick = onDictate, enabled = connected) }
+        onOpenBrowser?.let { Snug { ComposerButton(Lucide.Globe, "Shared browser", it, enabled = true) } }
         // Stop is on the live task card above, so this stays voice chat, which waits for the task to end.
         if (hasSpeechPlayback) Snug { VoiceChatButton(onClick = onVoiceChat, enabled = connected && !dictation.active && !state.running) }
     }

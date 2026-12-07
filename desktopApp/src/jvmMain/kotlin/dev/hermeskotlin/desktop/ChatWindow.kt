@@ -139,6 +139,7 @@ internal fun ChatWindow(
                 owner.viewModelStore.clear()
             }
         }
+        SharedBrowserWindowVisibility(window, sharedBrowser)
         val titleBar = DesktopTitleBar.rememberFor(window)
         val focusHeld = remember { mutableStateOf(false) }
         CompositionLocalProvider(
@@ -146,7 +147,7 @@ internal fun ChatWindow(
             LocalShortcuts provides shortcuts,
             LocalFocusHeld provides focusHeld,
             LocalDesktopBack provides back,
-            dev.hermeskotlin.ui.chat.LocalChatWindowHeader provides sharedBrowser.header,
+            dev.hermeskotlin.ui.chat.LocalChatBrowser provides sharedBrowser.presenter,
             LocalClipboard provides rememberPatientClipboard(),
         ) {
             val settingsStore = remember { koin.get<SettingsStore>() }
