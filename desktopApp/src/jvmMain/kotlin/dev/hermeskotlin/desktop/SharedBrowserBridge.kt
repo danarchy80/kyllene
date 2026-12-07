@@ -15,8 +15,12 @@ import dev.hermeskotlin.core.rpc.ServerRequest
 import dev.hermeskotlin.designsystem.components.Button
 import com.composeunstyled.Text
 import dev.hermeskotlin.ui.chat.ChatTarget
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
@@ -71,39 +75,73 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
         try {
             withContext(Dispatchers.IO) {
                 val exe = executable?.takeIf(Files::isRegularFile) ?: error("Missing browser runtime")
-                val process = ProcessBuilder(exe.toAbsolutePath().toString())
-                    .redirectError(ProcessBuilder.Redirect.DISCARD).start()
-                child = Child(process)
+                // GUI-subsystem Electron on Windows does not reliably inherit stdin. Use a private,
+                // short-lived loopback listener, authenticating the child before exchanging any data.
+                ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
+                    listener.soTimeout = 10_000
+                    val token = UUID.randomUUID().toString()
+                    val process = ProcessBuilder(exe.toAbsolutePath().toString()).apply {
+                        environment()["KYLLENE_BROWSER_PORT"] = listener.localPort.toString()
+                        environment()["KYLLENE_BROWSER_TOKEN"] = token
+                        redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        redirectError(ProcessBuilder.Redirect.DISCARD)
+                    }.start()
+                    try {
+                        val socket = listener.accept()
+                        try {
+                            socket.soTimeout = 10_000
+                            val reader = socket.getInputStream().bufferedReader(Charsets.UTF_8)
+                            val hello = buildString {
+                                for (i in 0 until 256) {
+                                    val c = reader.read()
+                                    if (c == '\n'.code) return@buildString
+                                    check(c != -1) { "Browser disconnected" }
+                                    append(c.toChar())
+                                }
+                                error("Oversized browser handshake")
+                            }
+                            val handshake = HermesJson.parseToJsonElement(hello).jsonObject
+                            check((handshake["token"] as? JsonPrimitive)?.content == token && handshake["ready"] == JsonPrimitive(true))
+                            socket.soTimeout = 0
+                            child = Child(process, socket, reader)
+                        } catch (e: Exception) {
+                            socket.close()
+                            throw e
+                        }
+                    } catch (e: Exception) {
+                        process.destroyForcibly()
+                        throw e
+                    }
+                }
             }
             val running = checkNotNull(child)
             if (share !== current) return@coroutineScope
             current.child = running
             val writer = launch(Dispatchers.IO) {
                 try {
-                    running.process.outputStream.bufferedWriter(Charsets.UTF_8).use { out ->
+                    running.socket.getOutputStream().bufferedWriter(Charsets.UTF_8).use { out ->
                         for (line in running.outbound) { out.write(line); out.newLine(); out.flush() }
                     }
                 } catch (_: java.io.IOException) { running.stop() }
             }
             val reader = launch(Dispatchers.IO) {
                 try {
-                    running.process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    running.reader.useLines { lines ->
                         lines.forEach { line ->
                             val obj = runCatching { HermesJson.parseToJsonElement(line).jsonObject }.getOrNull()
                             if (obj != null) withContext(Dispatchers.Main.immediate) { running.receive(obj) }
                         }
                     }
+                } catch (_: java.io.IOException) {
+                    // Normal when sharing is stopped or the browser exits.
                 } finally {
                     withContext(NonCancellable + Dispatchers.Main.immediate) { running.closed() }
                 }
             }
-            withTimeout(12_000) { running.started.await() }
             if (share === current && running.process.isAlive) ready = true
             reader.join()
             running.outbound.close()
             writer.join()
-        } catch (e: TimeoutCancellationException) {
-            if (share === current) problem = "Shared Browser did not start."
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -161,24 +199,22 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
         }
     }
 
-    private class Child(val process: Process) {
+    private class Child(val process: Process, val socket: Socket, val reader: java.io.BufferedReader) {
         val outbound = Channel<String>(32)
         val pending = mutableMapOf<String, CompletableDeferred<JsonObject?>>()
-        val started = CompletableDeferred<Unit>()
         fun send(value: JsonObject) = outbound.trySend(value.toString()).isSuccess
         fun cancel(id: String) { send(buildJsonObject { put("event", "request.cancel"); put("payload", buildJsonObject { put("id", id) }) }) }
         fun receive(obj: JsonObject) {
-            if ((obj["ready"] as? JsonPrimitive)?.booleanOrNull == true) started.complete(Unit)
             (obj["id"] as? JsonPrimitive)?.contentOrNull?.let { id -> pending[id]?.complete(obj["result"] as? JsonObject) }
         }
         fun closed() {
             outbound.close()
-            started.completeExceptionally(IllegalStateException("Sidecar exited"))
             pending.values.forEach { it.complete(null) }
         }
-        // Closing stdin tells the sidecar to quit and clean its isolated profile. Kill a hung process as a fallback.
+        // Closing the socket revokes the bridge and tells the sidecar to quit. Kill a hung process as a fallback.
         fun stop() {
             outbound.cancel()
+            runCatching { socket.close() }
             process.onExit().completeOnTimeout(process, 2, java.util.concurrent.TimeUnit.SECONDS)
                 .thenAccept { if (it.isAlive) it.destroyForcibly() }
         }

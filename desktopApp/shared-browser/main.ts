@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { createConnection } from 'node:net'
 import { installSharedBrowser } from './conduit/src/main/sharedBrowserApp'
 import { IPC } from './conduit/src/shared/ipc'
 import { botAddress, browserKey } from './conduit/src/shared/sharedBrowser'
@@ -16,10 +17,18 @@ const host = 'https://kyllene-sidecar.invalid'
 const key = browserKey(host, 'default')
 const sessionId = 'shared-chat'
 const failure = (error: string) => ({ value: JSON.stringify({ success: false, error }) })
-const reply = (data: object) => process.stdout.write(JSON.stringify(data) + '\n')
+const port = Number(process.env.KYLLENE_BROWSER_PORT)
+const token = process.env.KYLLENE_BROWSER_TOKEN
+delete process.env.KYLLENE_BROWSER_PORT
+delete process.env.KYLLENE_BROWSER_TOKEN
 const actions = new Set(['elements', 'click', 'hover', 'type', 'press', 'scroll', 'back', 'forward', 'reload'])
 
 async function main() {
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !token || !/^[0-9a-f-]{36}$/i.test(token)) { app.exit(1); return }
+  const socket = createConnection({ host: '127.0.0.1', port })
+  socket.on('error', () => app.quit())
+  socket.on('close', () => app.quit())
+  const reply = (data: object) => socket.write(JSON.stringify(data) + '\n')
   await app.whenReady()
   const browser = installSharedBrowser()
   browser.browser.session(key).on('will-download', event => event.preventDefault())
@@ -61,7 +70,7 @@ async function main() {
   attach()
   window.show()
   layout()
-  const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
+  const input = createInterface({ input: socket, crlfDelay: Infinity })
   input.on('close', stop)
   input.on('line', async line => {
     if (!sharing || line.length > 131072) return
@@ -85,7 +94,7 @@ async function main() {
       if (sharing) reply({ id: msg.id, result })
     }
   })
-  reply({ ready: true })
+  reply({ ready: true, token })
 }
 
 void main().catch(err => { console.error(err); app.exit(1) })

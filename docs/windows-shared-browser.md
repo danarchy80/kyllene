@@ -14,4 +14,4 @@ node desktopApp/shared-browser/smoke.mjs build/shared-browser-resources/windows/
 HERALD_PACKAGING_JDK="$JAVA_HOME" ./gradlew :desktopApp:packageReleaseMsi "-PsharedBrowserResources=$(cygpath -m "$PWD/build/shared-browser-resources")"
 ```
 
-`build.sh` checks out the pinned MIT-licensed Conduit commit using the lockfile. Electron receives only preview messages over its stdin/stdout pipes, never the gateway URL or credentials. The gateway connection and chat ownership stay in Kyllene. The browser uses a new temporary profile for each launch; do not rely on a crashed process deleting it.
+`build.sh` checks out the pinned MIT-licensed Conduit commit using the lockfile. Electron receives only preview messages over a short-lived, authenticated loopback connection, never the gateway URL or credentials. The gateway connection and chat ownership stay in Kyllene. The browser uses a new temporary profile for each launch; do not rely on a crashed process deleting it.
