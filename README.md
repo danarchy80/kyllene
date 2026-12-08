@@ -1,3 +1,20 @@
+# Unofficial Kyllene fork — shared browser prototypes
+
+**Looking for Kyllene itself?** Go to [Giton22/kyllene](https://github.com/Giton22/kyllene) for the main project, [official downloads](https://github.com/Giton22/kyllene/releases/latest), and support. This fork is an independent experiment by [danarchy80](https://github.com/danarchy80). Its test builds are not official Kyllene releases. Please do not report prototype-only problems as bugs in the official releases.
+
+**What this fork adds:** On the docked desktop branches, a globe beside the chat composer opens a browser pane that can also pop out. Opening it does not share it. After the first message, you can share the tab with that chat so Hermes can read and scroll it, or ask for approval to click or type. Stopping sharing leaves the page open. These are testing builds for Windows and Linux, not a new Android browser feature.
+
+| Branch | Purpose |
+| --- | --- |
+| [`master`](https://github.com/danarchy80/kyllene/tree/master) | Fork landing page and upstream baseline; no shared-browser implementation here. |
+| [Windows docked browser](https://github.com/danarchy80/kyllene/tree/feat/windows-docked-browser) | Windows test build with the docked browser. |
+| [Linux docked browser](https://github.com/danarchy80/kyllene/tree/feat/linux-docked-browser) | Linux test build of the same desktop feature. |
+| [Earlier Windows experiment](https://github.com/danarchy80/kyllene/tree/feat/windows-shared-browser) | Historical floating-window prototype. Unlike the docked builds, stopping sharing closes its window. |
+
+---
+
+**Original project README follows.** The website, release badges, and installation links below refer to upstream Kyllene.
+
 <div align="center">
 
 <img src="docs/logo.svg" alt="" width="96" height="96">
