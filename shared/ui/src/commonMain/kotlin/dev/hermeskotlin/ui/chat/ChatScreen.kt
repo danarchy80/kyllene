@@ -501,7 +501,9 @@ fun ChatScreen(
     val processesShown = processesOpen && ownsTranscript
     val dialogOpen = modelsOpen || attachOpen || petsOpen || journeyOpen || usageOpen || processesShown ||
         checkpointsOpen || controlOpen || viewing != null || (previewing != null && !docked)
-    val sharedBrowser = if (ownsTranscript && screenShown) LocalChatBrowser.current?.invoke(target, state, paneWidth, !dialogOpen) else null
+    val sharedBrowser = if (ownsTranscript && screenShown) androidx.compose.runtime.key(transcript.session) {
+        LocalChatBrowser.current?.invoke(target, state, paneWidth, !dialogOpen)
+    } else null
     // Esc in the rail is the viewer's own: back a file, then closed.
     ShortcutHandler(enabled = keysEnabled && docked) { shortcut ->
         (shortcut == Shortcut.ToggleRail).also { if (it) railShown = !railShown }

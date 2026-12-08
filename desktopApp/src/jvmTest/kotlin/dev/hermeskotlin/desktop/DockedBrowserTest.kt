@@ -15,6 +15,15 @@ import org.junit.Assume.assumeTrue
 import kotlin.test.*
 
 class DockedBrowserTest {
+    @Test fun draftCannotShareUntilItHasAStoredChatId() {
+        val consent = ShareConsent()
+        val socket = Any()
+        assertFalse(consent.start(socket, null, "runtime"))
+        assertNull(consent.current())
+        assertTrue(consent.start(socket, "stored", "runtime"))
+        assertTrue(assertNotNull(consent.current()).allows(socket, "stored"))
+    }
+
     @Test fun grantMatchesOnlyTheSocketAndExactChat() {
         val owner = Any()
         val grant = ShareGrant(owner, "stored-id", "runtime-id")

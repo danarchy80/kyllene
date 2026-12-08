@@ -50,7 +50,11 @@ internal class ShareGrant(val origin: Any, val stored: String, val runtime: Stri
 internal class ShareConsent {
     private val grant = AtomicReference<ShareGrant?>()
     fun current(): ShareGrant? = grant.get()
-    fun start(socket: Any, stored: String, runtime: String?) { grant.set(ShareGrant(socket, stored, runtime)) }
+    fun start(socket: Any, stored: String?, runtime: String?): Boolean {
+        val next = stored?.takeIf { it.isNotBlank() }?.let { ShareGrant(socket, it, runtime) }
+        grant.set(next)
+        return next != null
+    }
     fun stop() { grant.set(null) }
     fun accepts(ticket: ShareGrant): Boolean = grant.get() === ticket
 }
@@ -62,7 +66,8 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
         val valid = AtomicBoolean(true)
         fun cancel() { valid.set(false); decision.complete(false) }
     }
-    private class Session(val owner: Any, val gateway: String, val stored: String, val scope: CoroutineScope) {
+    private class Session(val owner: Any, val gateway: String, val scope: CoroutineScope) {
+        var stored by mutableStateOf<String?>(null)
         var runtime: String? = null
         var shown = true
         var popped by mutableStateOf(false)
@@ -89,9 +94,9 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
         if (enabled) { target, state, width, visible -> Present(target, state, width, visible) } else null
 
     @Composable private fun Present(target: ChatTarget, state: ChatState, width: Dp, visible: Boolean): ChatBrowserPresentation? {
-        val stored = state.storedSessionId ?: return null
+        val stored = state.storedSessionId
         val gateway = target.gateway.gatewayUrl.value
-        val owner = remember(gateway, target.profile, stored) { Any() }
+        val owner = remember(gateway, target.profile, target.nonce, target.storedSessionId) { Any() }
         val scope = rememberCoroutineScope()
         val connected = connection.state.collectAsState().value as? ConnectionState.Connected
         val socket = connected?.takeIf { it.gateway.value == gateway }?.client
@@ -100,7 +105,8 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
         val wide = width >= SharedBrowserDockMinimum
         SideEffect {
             if (browser != null) {
-                if (browser.runtime != state.runtimeSessionId && browser.shareOn) browser.revoke()
+                if ((browser.stored != stored || browser.runtime != state.runtimeSessionId) && browser.shareOn) browser.revoke()
+                browser.stored = stored
                 browser.runtime = state.runtimeSessionId
                 browser.shown = visible
                 browser.connected = socket != null
@@ -129,7 +135,8 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
         return ChatBrowserPresentation(open = {
             if (browser == null) {
                 stop()
-                val fresh = Session(owner, gateway, stored, scope).also {
+                val fresh = Session(owner, gateway, scope).also {
+                    it.stored = stored
                     it.runtime = state.runtimeSessionId; it.popped = !wide; it.connected = socket != null; it.shown = visible
                 }
                 current = fresh
@@ -270,11 +277,11 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
         fun go() = user(s, command("go") { put("url",entry) }, takesOver = true)
         Column(Modifier.fillMaxSize().background(Color(0xfff2f4f7))) {
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(text = if (s.shareOn) "Stop sharing" else "Share with Hermes", enabled = s.shareOn || (s.connected && pipe != null && s.shown),
+                Button(text = if (s.shareOn) "Stop sharing" else "Share with Hermes", enabled = s.shareOn || (s.stored != null && s.connected && pipe != null && s.shown),
                     onClick = {
                         if (s.shareOn) s.revoke()
                         else (connection.state.value as? ConnectionState.Connected)?.takeIf { it.gateway.value == s.gateway && s.shown }?.let {
-                            s.consent.start(it.client, s.stored, s.runtime); s.shareOn = true
+                            s.shareOn = s.consent.start(it.client, s.stored, s.runtime)
                         }
                     })
                 Button(text = if (s.popped) "Dock" else "Pop out", enabled = !s.popped || canDock,
@@ -292,6 +299,7 @@ internal class SharedBrowserBridge(private val connection: GatewayConnection) {
                 s.approval != null -> "Hermes is waiting for your approval."
                 s.remoteBusy -> "Hermes is using this page."
                 s.status != "Not sharing" && s.status.isNotBlank() -> s.status
+                s.stored == null -> "Send a message in this chat to enable sharing."
                 s.shareOn -> "Shared with this chat"
                 else -> "Not sharing"
             }

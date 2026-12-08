@@ -28,7 +28,7 @@ jobs:
           HERALD_PACKAGING_JDK: ${{ env.JAVA_HOME }}
         run: |
           if [[ -n "${WIX:-}" ]]; then export PATH="$(cygpath -u "$WIX")/bin:$PATH"; fi
-          ./gradlew :shared:core:jvmTest --tests '*JsonRpcClientTest' :desktopApp:packageReleaseMsi -PsharedBrowserPrototype=true -PappVersion=0.2.3 --console=plain
+          ./gradlew :shared:core:jvmTest --tests '*JsonRpcClientTest' :desktopApp:packageReleaseMsi -PsharedBrowserPrototype=true -PappVersion=0.2.4 --console=plain
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Kyllene-Docked-Browser-Prototype-win-x64
